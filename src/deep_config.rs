@@ -11,6 +11,7 @@ pub const WAVE_STOP:f64 = 10000.;//Angstroms
 pub const WAVE_STEPS:usize = 10000;
 pub const WAVE_STEP:f64 = (WAVE_STOP-WAVE_START)/WAVE_STEPS as f64;
 //Data type used for computation, could be f32 or f64
+//TODO:currently changing this to f32 will probably break some tests
 pub type Data = f64;
 /*
 SIMD optimization on/off, LANES = #of lanes used for SIMD.

@@ -1,10 +1,8 @@
 use rand::rngs::SmallRng;
-use egui::accesskit::Role::DocEndnote;
 use rand::SeedableRng;
 use rand_distr::{Distribution, Normal, Poisson};
-use crate::RustSim::deep_config::*;
-use crate::RustSim::effects::Effects::{PositionalReadNoise, PositionalVinietting, Vinietting};
-use crate::RustSim::spectra::*;
+use crate::deep_config::*;
+use crate::spectra::*;
 
 
 /*
@@ -108,7 +106,7 @@ impl Effects{
             Effects::Floor => {
                 //compute the floor of each value
                 for element in detector.iter_mut(){
-                    *element *= element.floor()
+                    *element = element.floor()
                 }
                 detector
             }
@@ -144,28 +142,133 @@ impl Effects{
 
 
 
-pub fn speedtest_effects(){
-    let mut rng = rand::rng();
+#[cfg(test)]
+mod tests{
 
-    let mut detector = [1.0;DETECTOR_PIXELS*DETECTOR_PIXELS].to_vec();
-    let mut effect = Vec::new();
-    let dit = rand_distr::Uniform::new(0.0,10.0).unwrap();
-    for i in 0..DETECTOR_PIXELS*DETECTOR_PIXELS{
-        effect.push(dit.sample(&mut rng))
+    const SIZE: usize = 100; // >9 for random element check tests
+    const E: f64 = 0.0000001;
+
+    use rand::distr::Distribution;
+    use rand::prelude::SmallRng;
+    use rand::SeedableRng;
+    use rand_distr::Normal;
+    use crate::effects::Effects::*;
+    /* need tests still: 
+        Poisson,
+        ReadNoise(Data),
+        PositionalDarkCurrent(Vec<Data>),
+        PositionalReadNoise(Vec<Data>),
+        PositionalVinietting(Vec<Data>)
+         */
+
+    #[test]
+    fn dark_current(){
+        let mut rng = rand::rng();
+        let normal = rand_distr::Normal::new(100.,20.).unwrap();
+        let mut detector = (0..SIZE).map(|i|
+            {
+             normal.sample(&mut rng)
+            }).collect::<Vec<f64>>();
+        let sum1 = detector.iter().sum::<f64>();
+        let e1 = detector[9];
+        let dark_current = DarkCurrent(4.0);
+        dark_current.apply(&mut detector);
+        let e2 = detector[9];
+        let sum2 = detector.iter().sum::<f64>();
+        assert!((sum2-sum1-4.0*SIZE as f64)< E);
+        assert!((e2-e1-4.0)< E);
+
     }
-    //let effect = [2.0;DETECTOR_PIXELS*DETECTOR_PIXELS].to_vec();
-    let effect = PositionalVinietting(effect);
+    #[test]
+    fn exposure_time(){
+        let mut rng = rand::rng();
+        let normal = rand_distr::Normal::new(100.,20.).unwrap();
+        let mut detector = (0..SIZE).map(|i|
+            {
+                normal.sample(&mut rng)
+            }).collect::<Vec<f64>>();
+        let sum1 = detector.iter().sum::<f64>();
+        let e1 = detector[9];
+        let dark_current = ExposureTime(10.);
+        dark_current.apply(&mut detector);
+        let e2 = detector[9];
+        let sum2 = detector.iter().sum::<f64>();
+        assert!((sum2/10. - sum1)< E);
+        assert!((e2/10.-e1)< E);
+    }
+    #[test]
+    fn vinietting(){
+        let mut rng = rand::rng();
+        let normal = rand_distr::Normal::new(100.,20.).unwrap();
+        let mut detector = (0..SIZE).map(|i|
+            {
+                normal.sample(&mut rng)
+            }).collect::<Vec<f64>>();
+        let sum1 = detector.iter().sum::<f64>();
+        let e1 = detector[9];
+        let vinietting = Vinietting(0.75);
+        vinietting.apply(&mut detector);
+        let e2 = detector[9];
+        let sum2 = detector.iter().sum::<f64>();
+        assert!((sum2/0.75 - sum1)< E);
+        assert!((e2/0.75-e1)< E);
+    }
+    #[test]
+    fn gain(){
+        let mut rng = rand::rng();
+        let normal = rand_distr::Normal::new(100.,20.).unwrap();
+        let mut detector = (0..SIZE).map(|i|
+            {
+                normal.sample(&mut rng)
+            }).collect::<Vec<f64>>();
+        let sum1 = detector.iter().sum::<f64>();
+        let e1 = detector[9];
+        let gain = Gain(10.);
+        gain.apply(&mut detector);
+        let e2 = detector[9];
+        let sum2 = detector.iter().sum::<f64>();
+        assert!((sum2*10. - sum1)< E);
+        assert!((e2*10.-e1)< E);
+    }
+    #[test]
+    fn saturation(){
+        let mut rng = rand::rng();
+        let normal = rand_distr::Normal::new(100.,20.).unwrap();
+        let mut detector = (0..SIZE).map(|i|
+            {
+                normal.sample(&mut rng)
+            }).collect::<Vec<f64>>();
+        let mut after = detector.clone();
 
-    let now = std::time::Instant::now();
-    effect.apply(&mut detector);
-    println!("{}  {:?}  {:?}",DETECTOR_PIXELS*DETECTOR_PIXELS,
-    detector.iter().sum::<f64>(), now.elapsed().as_millis());
+        let saturation = Saturation(100.);
+        saturation.apply(&mut after);
+        for i in (0..SIZE){
+            if detector[i] < 100.{
+                assert!(detector[i] == after[i])
+            }else{
+                assert!(after[i]==100.)
+            }
 
+        }
+    }
+    #[test]
+    fn floor(){
+        let mut rng = rand::rng();
+        let normal = rand_distr::Normal::new(100.,20.).unwrap();
+        let mut detector = (0..SIZE).map(|i|
+            {
+                normal.sample(&mut rng)
+            }).collect::<Vec<f64>>();
+        let mut after = detector.clone();
 
-
-
+        Floor.apply(&mut after);
+        for i in (0..SIZE){
+            assert!(detector[i].floor()== after[i])
+        }
+    }
 
 }
+
 
 
 

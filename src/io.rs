@@ -2,13 +2,12 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use log::warn;
-use spectra::SpectralResponse;
-use crate::RustSim::deep_config::{Data, WAVE_TOL};
-use crate::RustSim::spectra;
+use crate::spectra::SpectralResponse;
+use crate::deep_config::{Data, WAVE_TOL};
+use crate::spectra;
 /*
 Functions which load different types of files
  */
-
 pub enum Load {
     ScopesimResponse,
 }

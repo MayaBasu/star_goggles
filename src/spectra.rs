@@ -1,4 +1,4 @@
-use crate::RustSim::deep_config::*;
+use crate::deep_config::*;
 
 pub struct SpectralResponse<T>{
     //Units of SpectraResponse data is "fractional"
@@ -109,7 +109,7 @@ mod tests {
     use rand::SeedableRng;
     use super::*;
     use rand_distr::Normal;
-    
+    const E:f64 = 0.0000001;
     #[test]
     fn native_eq_simd(){
         let normal = Normal::new(100.,20.).unwrap();
@@ -119,7 +119,7 @@ mod tests {
             *s = normal.sample(&mut rng)
         }
         let spectrum = Spectrum{data:spectrum};
-        assert_eq!(spectrum.simd_sum(),spectrum.naive_sum())
+        assert!((spectrum.simd_sum()-spectrum.naive_sum()).abs() < E)
     }
 
     #[test]
@@ -133,19 +133,41 @@ mod tests {
         assert_eq!(spectrum.integrate(), expected)
     }
 
-
     #[test]
     fn spectral_response_multiply(){
         let mut spectrum1 = [0.;WAVE_STEPS];
         for (i,s) in spectrum1.iter_mut().enumerate(){
-            *s = 1./i as f64
+            *s = 1./(i+1) as f64
         }
         let mut spectrum2 = [0.;WAVE_STEPS];
         for (i,s) in spectrum2.iter_mut().enumerate(){
-            *s = i as f64
+            *s = (i+1) as f64
         }
         let spectrum1 = SpectralResponse{data:spectrum1};
         let spectrum2 = SpectralResponse{data:spectrum2};
-        assert_eq!((spectrum1*spectrum2).data, [1.;WAVE_STEPS])
+        for result in (spectrum1*spectrum2).data{
+            assert!((result-1.).abs()<E, " {:?} ",result)
+        }
     }
+
+
+    #[test]
+    fn spectral_response_spectrum_multiply(){
+        let mut spectrum1 = [0.;WAVE_STEPS];
+        for (i,s) in spectrum1.iter_mut().enumerate(){
+            *s = 1./(i+1) as f64
+        }
+        let mut spectrum2 = [0.;WAVE_STEPS];
+        for (i,s) in spectrum2.iter_mut().enumerate(){
+            *s = (i+1) as f64
+        }
+        let spectrum1 = SpectralResponse{data:spectrum1};
+        let spectrum2 = Spectrum{data:spectrum2};
+        for result in (spectrum2*spectrum1).data{
+            assert!((result-1.).abs()<E, " {:?} ",result)
+        }
+    }
+
+
+
 }

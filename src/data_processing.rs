@@ -1,4 +1,4 @@
-use crate::RustSim::deep_config::{Data};
+use crate::deep_config::{Data};
 /*
 This module contains functions to linearly interpolate data given on regular
 one and two-dimensional grids.
@@ -229,7 +229,7 @@ pub fn resample_2d_data(
 
     }).collect()
 }
-/*
+
 pub fn bin_up_1d(
     grid:Grid,
     super_grid_step:f64,
@@ -239,31 +239,59 @@ pub fn bin_up_1d(
     assert!(super_grid_step> grid.step_size,
             "Expected super grid step size to be greater than sub grid step size");
     /*
-    This function will probably not be used directly, but is needed for
-    the 2-dimensional version which is used to bin up the PSF patches.
-    in this one dimensional version, we have a regular grid which specifies
-    the positions of the data to be binned up. Additionally, we need to know
-    the relation of the sub pixel/super pixel grid. To Specify this, we give the
-    step size of the super grid, and also specify the fractional position of the center
-    of the sub pixel grid with respect to the middle super pixel.
-    Then, we will return a vector of super pixel indices for each of the points in the subpixel grid
-    The middle point (if the grid is odd) will have index 0, and the indices will continue negative
-    and positive from there.
 
      */
     //define delta as the distance from the minimum value in the subpixel grid to the
     //center of the super pixel grid
     let half_grid_width = (grid.stop-grid.start)/2.;
     //offset is the distance from the center of the subpixel grid to the super pixel center
-    let delta = half_grid_width + offset;
+    let delta = half_grid_width - offset;
     (0..grid.points).map(|i|{
-        let point = grid.start + i as f64*grid.step_size;
-
-
-
-    }).collect::Vec<i32>()
-
-
+        let relative_distance = i as f64*grid.step_size-delta;
+        (((relative_distance).abs()/super_grid_step + 1./2.).floor()*relative_distance.signum()) as i32
+    }).collect::<Vec<i32>>()
 }
 
- */
+pub fn bin_up_2d(
+    x_grid:Grid,
+    x_super_grid_step:f64,
+    x_offset:f64,
+    y_grid:Grid,
+    y_super_grid_step:f64,
+    y_offset:f64,
+){
+    
+}
+
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+
+    #[test]
+    fn test_indices(){
+        assert_eq!([1,1], xy_2d(6,5));
+        assert_eq!(index_2d(3,1,7),10);
+    }
+
+    #[test]
+    fn bin_up_1d_test(){
+        let grid = Grid::new(-6.,0.,6);
+
+        let vec = bin_up_1d(grid,3.0,0.0);
+        let result = vec![-1, -1, 0, 0, 0, 1, 1];
+        vec.iter().zip(result).for_each(|(a,b)|{
+            assert_eq!(*a,b)
+        });
+
+
+        let grid = Grid::new(0.,5.,5);
+
+        let vec = bin_up_1d(grid,2.0,0.0);
+        let result = vec![-1, -1, 0, 0, 1, 1];
+        vec.iter().zip(result).for_each(|(a,b)|{
+            assert_eq!(*a,b)
+        });
+
+    }
+}
