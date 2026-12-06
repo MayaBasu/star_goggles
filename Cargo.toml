@@ -7,3 +7,6 @@ edition = "2024"
 rand = "0.10.4"
 log = "0.4.35"
 rand_distr = "0.6.0"
+uvex-fitrs = "0.0.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_yaml = "0.9.34+deprecated"

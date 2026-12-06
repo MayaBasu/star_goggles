@@ -1,4 +1,5 @@
-use crate::deep_config::{Data};
+use super::engine_config::Data;
+
 /*
 This module contains functions to linearly interpolate data given on regular
 one and two-dimensional grids.
@@ -35,7 +36,7 @@ impl Grid {
         //  etc....
         //}
         //initialization through this function would not be enforced as the
-        //fields could be directly and independently initialized else where in the code
+        //fields could be directly and independently initialized else where in the engine
         // such as Grid{
         // start:1.0,
         // stop:0.0

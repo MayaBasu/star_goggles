@@ -1,8 +1,9 @@
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
 use rand_distr::{Distribution, Normal, Poisson};
-use crate::deep_config::*;
-use crate::spectra::*;
+use super::engine_config::Data;
+
+use super::spectra::*;
 
 
 /*
@@ -152,7 +153,7 @@ mod tests{
     use rand::prelude::SmallRng;
     use rand::SeedableRng;
     use rand_distr::Normal;
-    use crate::effects::Effects::*;
+    use super::Effects::*;
     /* need tests still: 
         Poisson,
         ReadNoise(Data),

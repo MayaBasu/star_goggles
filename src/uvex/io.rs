@@ -2,14 +2,15 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use log::warn;
-use crate::spectra::SpectralResponse;
-use crate::deep_config::{Data, WAVE_TOL};
-use crate::spectra;
+use uvex_fitrs::{Fits, FitsData, FitsDataArray};
+use crate::engine::engine_config::{Data, WAVE_TOL};
+use crate::uvex::uvex_config::{DETECTOR_PIXELS, NUM_DETECTORS};
 /*
 Functions which load different types of files
  */
 pub enum Load {
-    ScopesimResponse,
+    ScopesimSpectralResponse,
+    DetectorPlaneEffect,
 }
 
 /*
@@ -52,7 +53,7 @@ impl Verbosity{
 Loader for scopesim style spectral files
  */
 
-pub fn spectral_loader_scopesim_format(path:&str, verbosity:Verbosity) {
+pub fn spectral_loader_uvex_format(path:&str, verbosity:Verbosity) {
     /*
     Behavior:
     1. Skip blank lines
@@ -225,5 +226,35 @@ pub fn spectral_loader_scopesim_format(path:&str, verbosity:Verbosity) {
                 i+1)
     }
    // println!("{:?}", columns[wavelength_column]);
+
+}
+
+
+pub fn detector_effect_loader(path:&str) ->Vec<Vec<Data>> {
+    let fits = Fits::open(path).expect(&format!("Failed to open {path} as FITS file"));
+    
+    let effects = fits.iter().map(|hdu|{
+        let (data,shape) = match hdu.read_data() {
+            FitsData::FloatingPoint64(FitsDataArray { shape, data }) => (data,shape),
+            FitsData::FloatingPoint32(FitsDataArray { shape, data }) => {
+                let data = data.into_iter().map(|x|x as Data).collect();
+                (data,shape)},
+            _ => {panic!("Failed to read data from FITS file: {path}")}
+        };
+        assert_eq!(shape[0], DETECTOR_PIXELS, 
+                   "tried to load detector effect, expected shape x = {:?}, found {:?}",DETECTOR_PIXELS,shape[0]);
+        assert_eq!(shape[1], DETECTOR_PIXELS,
+                   "tried to load detector effect, expected shape y = {:?}, found {:?}",DETECTOR_PIXELS,shape[1]);
+        data
+        
+    }).collect::<Vec<Vec<f64>>>();
+    assert_eq!(effects.len(),NUM_DETECTORS, 
+               "Expected {:?} to have {:?} effects, only {:?} were found",
+                path, NUM_DETECTORS, effects.len());
+    effects
+    
+    
+
+    
 
 }

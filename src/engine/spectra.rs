@@ -1,4 +1,4 @@
-use crate::deep_config::*;
+use super::engine_config::*;
 
 pub struct SpectralResponse<T>{
     //Units of SpectraResponse data is "fractional"
