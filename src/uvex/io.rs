@@ -232,7 +232,7 @@ pub fn spectral_loader_uvex_format(path:&str, verbosity:Verbosity) {
 
 pub fn detector_effect_loader(path:&str) ->Vec<Vec<Data>> {
     let fits = Fits::open(path).expect(&format!("Failed to open {path} as FITS file"));
-    
+
     let effects = fits.iter().map(|hdu|{
         let (data,shape) = match hdu.read_data() {
             FitsData::FloatingPoint64(FitsDataArray { shape, data }) => (data,shape),
@@ -241,20 +241,25 @@ pub fn detector_effect_loader(path:&str) ->Vec<Vec<Data>> {
                 (data,shape)},
             _ => {panic!("Failed to read data from FITS file: {path}")}
         };
-        assert_eq!(shape[0], DETECTOR_PIXELS, 
+        assert_eq!(shape[0], DETECTOR_PIXELS,
                    "tried to load detector effect, expected shape x = {:?}, found {:?}",DETECTOR_PIXELS,shape[0]);
         assert_eq!(shape[1], DETECTOR_PIXELS,
                    "tried to load detector effect, expected shape y = {:?}, found {:?}",DETECTOR_PIXELS,shape[1]);
         data
-        
+
     }).collect::<Vec<Vec<f64>>>();
-    assert_eq!(effects.len(),NUM_DETECTORS, 
+    assert_eq!(effects.len(),NUM_DETECTORS,
                "Expected {:?} to have {:?} effects, only {:?} were found",
                 path, NUM_DETECTORS, effects.len());
     effects
-    
-    
 
-    
 
+
+
+
+}
+
+
+pub fn detector_layout_loader(path:&str) {
+    
 }
