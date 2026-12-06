@@ -15,9 +15,9 @@ pub fn init_config(){
     to_yaml(nuv_config,"src/uvex/configurations/nuv_config.yaml",
             "\
     #NUV configuration file \n \n");
-    let caldb_config = CALDBConfig::default();
-    to_yaml(caldb_config,"src/uvex/configurations/caldb_config.yaml",
-    "#CALDB configuration file \n \n")
+    let spec_config = SpectralConfig::default();
+    to_yaml(spec_config,"src/uvex/configurations/spectral_config.yaml",
+    "#Spectral configuration file \n \n")
 
 }
 
@@ -35,7 +35,7 @@ pub enum Toggle{
 }
 #[derive(Serialize,Deserialize)]
 pub struct FUVConfig{
-    caldb:String,
+
 
     fuv_psf_directory:String,
 
@@ -55,7 +55,7 @@ pub struct FUVConfig{
 impl Default for FUVConfig{
     fn default() -> Self{
         Self {
-            caldb: "/Users/mayabasu/Desktop/scopesim".to_string(),
+
             fuv_psf_directory: "/Users/mayabasu/Desktop/uvex/FUV_PSF".to_string(),
 
             vinietting: (on, 0.75),
@@ -76,7 +76,7 @@ impl Default for FUVConfig{
 }
 #[derive(Serialize,Deserialize)]
 pub struct NUVConfig{
-    caldb:String,
+
     nuv_psf_wavelengths:Vec<f64>,
     nuv_psf_directories:Vec<String>,
     nuv_flatfield_illumination: (Toggle, String),
@@ -88,7 +88,7 @@ pub struct NUVConfig{
 impl Default for NUVConfig{
     fn default() -> Self{
         Self {
-            caldb: "/Users/mayabasu/Desktop/scopesim".to_string(),
+
             nuv_psf_wavelengths: vec![0.0],
             nuv_psf_directories: vec!["/Users/mayabasu/Desktop/uvex/FUV_PSF".to_string()],
             nuv_flatfield_illumination: (on, "/Users/mayabasu/Desktop/uvex/vinietting/FUV_vignetting_model_4096.fits".to_string()),
@@ -101,7 +101,9 @@ impl Default for NUVConfig{
 }
 
 #[derive(Serialize,Deserialize)]
-pub struct CALDBConfig{
+pub struct SpectralConfig{
+    directory: String,
+
     mirror: (String,String),
     fuv_dichroic: (String,String),
     nuv_dichroic: (String,String),
@@ -114,9 +116,11 @@ pub struct CALDBConfig{
 
 }
 
-impl Default for CALDBConfig{
+impl Default for SpectralConfig{
     fn default() -> Self {
         Self{
+            directory: "/Users/mayabasu/Desktop/scopesim".to_string(),
+
             mirror: ("mirror_reflectivity.dat".to_string(),"reflection".to_string()),
 
             fuv_dichroic: ("UVIM_dichroic_response.dat".to_string(), "reflection".to_string()),

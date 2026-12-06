@@ -12,7 +12,7 @@ PositionalDarkCurrent means one value for each pixel,
 DarkCurrent is a single value over the detector plane etc.
  */
 
-pub enum Effects{
+pub enum Effect {
     DarkCurrent(Data),
     ExposureTime(Data),
     Poisson,
@@ -26,27 +26,27 @@ pub enum Effects{
     PositionalVinietting(Vec<Data>)
 }
 
-impl Effects{
+impl Effect {
     pub fn apply(self, detector: &mut Vec<Data>)->&Vec<Data>{
 
         let mut rng = SmallRng::seed_from_u64(1);
 
         match self{
-            Effects::DarkCurrent(dark_current_value) => {
+            Effect::DarkCurrent(dark_current_value) => {
                 //Add a constant dark current value to each pixel
                 for element in detector.iter_mut(){
                     *element += dark_current_value
                 }
                 detector
             }
-            Effects::ExposureTime(seconds) => {
+            Effect::ExposureTime(seconds) => {
                 //Multiply each detector value by the exposure time
                 for element in detector.iter_mut(){
                     *element *= seconds
                 }
                 detector
             }
-            Effects::Poisson => {
+            Effect::Poisson => {
                 //Replace each value in the detector by a random poisson sample
                 //with lambda equal to the original value. Unless the value is 0,
                 // in which case it is unchanged
@@ -60,7 +60,7 @@ impl Effects{
                 }
                 detector
             }
-            Effects::ReadNoise(read_noise) => {
+            Effect::ReadNoise(read_noise) => {
                 //add read noise to each pixel, each value chosen from a single normal distribution
                 //if the normal distribution returns a negative value, we do not use it
                 //unless read_noise is 0.0, then we return the original data
@@ -79,7 +79,7 @@ impl Effects{
                 detector
 
             }
-            Effects::Gain(gain) => {
+            Effect::Gain(gain) => {
                 //divide each value in the detector by the gain, checking to make sure gain != 0
                 assert_ne!(gain, 0.0, "Gain initialized to 0.0, can not divide data by gain");
                 for element in detector.iter_mut(){
@@ -87,7 +87,7 @@ impl Effects{
                 }
                 detector
             }
-            Effects::Saturation(saturation) => {
+            Effect::Saturation(saturation) => {
                 //cap values at the saturation threshold
                 for element in detector.iter_mut(){
                     if *element >= saturation {
@@ -97,27 +97,27 @@ impl Effects{
                 detector
 
             }
-            Effects::Vinietting(vinietting) => {
+            Effect::Vinietting(vinietting) => {
                 //multiply each value in the detector by a single vinietting value
                 for element in detector.iter_mut(){
                     *element *= vinietting
                 }
                 detector
             }
-            Effects::Floor => {
+            Effect::Floor => {
                 //compute the floor of each value
                 for element in detector.iter_mut(){
                     *element = element.floor()
                 }
                 detector
             }
-            Effects::PositionalDarkCurrent(dark_current) => {
+            Effect::PositionalDarkCurrent(dark_current) => {
                 for (i,element) in detector.iter_mut().enumerate(){
                     *element += dark_current[i]
                 }
                 detector
             }
-            Effects::PositionalReadNoise(read_noise) => {
+            Effect::PositionalReadNoise(read_noise) => {
                 for (i,element) in detector.iter_mut().enumerate(){
                     if read_noise[i] == 0.0{
                         continue
@@ -131,7 +131,7 @@ impl Effects{
                 }
                 detector
             }
-            Effects::PositionalVinietting(vinietting) => {
+            Effect::PositionalVinietting(vinietting) => {
                 for (i,element) in detector.iter_mut().enumerate(){
                     *element *= vinietting[i]
                 }
@@ -153,7 +153,7 @@ mod tests{
     use rand::prelude::SmallRng;
     use rand::SeedableRng;
     use rand_distr::Normal;
-    use super::Effects::*;
+    use super::Effect::*;
     /* need tests still: 
         Poisson,
         ReadNoise(Data),

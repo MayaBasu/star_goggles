@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use log::warn;
-use uvex_fitrs::{Fits, FitsData, FitsDataArray};
+use uvex_fitrs::{Fits, FitsData, FitsDataArray, HeaderValue};
 use crate::engine::engine_config::{Data, WAVE_TOL};
-use crate::uvex::uvex_config::{DETECTOR_PIXELS, NUM_DETECTORS};
+use crate::uvex::uvex_config::{DETECTOR_PIXELS};
 /*
 Functions which load different types of files
  */
@@ -248,9 +248,7 @@ pub fn detector_effect_loader(path:&str) ->Vec<Vec<Data>> {
         data
 
     }).collect::<Vec<Vec<f64>>>();
-    assert_eq!(effects.len(),NUM_DETECTORS,
-               "Expected {:?} to have {:?} effects, only {:?} were found",
-                path, NUM_DETECTORS, effects.len());
+
     effects
 
 
@@ -261,5 +259,62 @@ pub fn detector_effect_loader(path:&str) ->Vec<Vec<Data>> {
 
 
 pub fn detector_layout_loader(path:&str) {
+
+}
+
+
+pub fn psf_directory_loader(path:&str,verbosity: Verbosity) {
+    /*
+    Keys to FITS header values which indicate position of psf on sky
+     */
+    let now = std::time::Instant::now();
+    let x_key = "XFLD";
+    let y_key = "YFLD";
+
+    verbosity.both(&format!("Loading PSF files from {:?}", path));
+    let paths = std::fs::read_dir(path).expect(&format!("Failed to read psf directory path at {:?}",path));
+    let mut psfs = Vec::new();
     
+    for path in paths {
+
+        let path = path.unwrap().path();
+        if !path.clone().into_os_string().into_string().unwrap().contains("fits"){
+            verbosity.differ(&format!("Skipping file {:?} because lack of .fits extension", path),"");
+            continue
+        }
+        
+        let fits = Fits::open(&path).expect(&format!("Failed to open FITS file: {:?}",&path));
+        let primary_hdu= fits.iter().next().expect("Couldn't find primary HDU");
+        let (mut data,shape) = match primary_hdu.read_data() {
+            FitsData::FloatingPoint32(FitsDataArray { shape, data }) =>
+                (data.iter().map(|x| *x as Data).collect::<Vec<Data>>(),shape),
+            FitsData::FloatingPoint64(FitsDataArray { shape, data }) =>
+                (data.iter().map(|x| *x as Data).collect::<Vec<Data>>(),shape),
+            _ => panic!("Could not unpack PSF data")
+        };
+
+        let normalization:f64 = data.iter().sum();
+        let data:Vec<f64> = data.iter().map(|x|x/normalization).collect();
+        assert_eq!(data.len(), shape[0]*shape[1],"FITS data and shape are incompatible");
+        
+        
+        let x_pos = match primary_hdu.value(&x_key).expect("failed to get x position key") {
+            HeaderValue::CharacterString(string) => { 
+                string.parse().expect(&format!("failed to parse x position for psf: {:?}",path))}
+            HeaderValue::RealFloatingNumber(i) => {*i}
+            _ => {panic!("failed to parse x position header value {:?}", path)}
+        };
+
+        let y_pos = match primary_hdu.value(&y_key).expect("failed to get y position key") {
+            HeaderValue::CharacterString(string) => { 
+                string.parse().expect(&format!("failed to parse y position for psf: {:?}",path))}
+            HeaderValue::RealFloatingNumber(i) => {*i}
+            _ => {panic!("failed to parse y position header value {:?}", path)}
+        };
+        psfs.push(([x_pos,y_pos],shape,data))
+    }
+    
+    println!("Loaded {:?} PSF files from {:?} in {:?} ms", psfs.len(),path,now.elapsed().as_millis())
+    
+
 }
