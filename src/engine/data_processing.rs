@@ -1,3 +1,4 @@
+use std::fmt::{Debug, Formatter};
 use super::engine_config::Data;
 
 /*
@@ -22,6 +23,13 @@ pub struct Grid {
     steps: usize,
     points: usize,
     step_size:f64,
+}
+
+impl Debug for Grid{
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        writeln!(f,"\n min: {:?} \n max: {:?} \n points: {:?} \n step size: {:?}",
+        self.start,self.stop, self.points,self.step_size)
+    }
 }
 impl Grid {
     pub fn new(start:f64, stop:f64, steps:usize) -> Grid {
@@ -187,6 +195,46 @@ pub fn find_interpolation_coefficients_2d(
     corner_4,
     x_fractional,
     y_fractional)
+
+}
+
+pub fn fit_2d_grid(
+    x_grid:Grid,
+    y_grid:Grid,
+    positions:Vec<[f64;2]>,
+    tol:f64,
+)->Vec<[usize;2]>{
+    /*
+    Fit each position in positions to an index of the 2d grid,
+    panic if this does not work within the given tolerance
+     */
+
+    let indices = positions.iter().map(|[x,y]|{
+        let x_index = (x-x_grid.start)/x_grid.step_size;
+        let y_index = (y-y_grid.start)/y_grid.step_size;
+
+        assert!((x_index-x_index.round()).abs() < tol,
+                "Could not fit {:?} to grid within tolerance {:?}",
+                [x,y], tol);
+        assert!((y_index-y_index.round()).abs() < tol,
+                "Could not fit {:?} to grid within tolerance {:?}",
+                [x,y], tol);
+        [x_index.round() as usize,y_index.round() as usize]
+
+    }).collect::<Vec<[usize;2]>>();
+
+    //check that each index is accounted for
+    for x in (0..x_grid.points){
+        for y in (0..y_grid.points){
+            assert!(indices.contains(&[x,y]), "Positions missing value at index {:?}",[x,y]);
+
+        }
+    }
+    //check that there are no extras
+    assert_eq!(indices.len(), y_grid.points*x_grid.points,
+               "Expected {:?} positions to make grid, found {:?}",
+               y_grid.points*x_grid.points, indices.len());
+    indices
 
 }
 pub fn resample_2d_data(

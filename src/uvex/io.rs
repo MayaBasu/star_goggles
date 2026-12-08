@@ -3,8 +3,9 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use log::warn;
 use uvex_fitrs::{Fits, FitsData, FitsDataArray, HeaderValue};
+use crate::engine::data_processing::{fit_2d_grid, Grid};
 use crate::engine::engine_config::{Data, WAVE_TOL};
-use crate::uvex::uvex_config::{DETECTOR_PIXELS};
+use crate::uvex::uvex_config::{DETECTOR_PIXELS, TOL};
 /*
 Functions which load different types of files
  */
@@ -251,10 +252,6 @@ pub fn detector_effect_loader(path:&str) ->Vec<Vec<Data>> {
 
     effects
 
-
-
-
-
 }
 
 
@@ -263,7 +260,7 @@ pub fn detector_layout_loader(path:&str) {
 }
 
 
-pub fn psf_directory_loader(path:&str,verbosity: Verbosity) {
+pub fn psf_directory_loader(path:&str,verbosity: Verbosity) -> HashMap<[usize;2],(Vec<usize>,Vec<f64>)> {
     /*
     Keys to FITS header values which indicate position of psf on sky
      */
@@ -314,7 +311,57 @@ pub fn psf_directory_loader(path:&str,verbosity: Verbosity) {
         psfs.push(([x_pos,y_pos],shape,data))
     }
     
-    println!("Loaded {:?} PSF files from {:?} in {:?} ms", psfs.len(),path,now.elapsed().as_millis())
+    println!("Loaded {:?} PSF files from {:?} in {:?} ms", psfs.len(),path,now.elapsed().as_millis());
     
+    /*
+    Try to figure out the grid that the psf files are on
+     */
+
+    //sort list of PSFs by x position
+    psfs.sort_by(|psf1,psf2|{
+        f64::total_cmp(&psf1.0[0], &psf2.0[0])
+    });
+    let min_x =psfs[0].0[0];
+    let max_x = psfs[psfs.len()-1].0[0];
+
+    //isolate the first row
+
+    let x_num = psfs.iter().filter(|psf| {
+        (psf.0[0] - min_x).abs() < TOL
+    }).collect::<Vec<&([f64;2],Vec<usize>,Vec<f64>)>>().len();
+
+    let x_grid = Grid::new(min_x,max_x,x_num-1);
+
+
+    //possibly more efficient with two "fold" calls, but
+    // this is not an area that needs optimization
+
+    //sort list of PSFs by y position
+    psfs.sort_by(|psf1,psf2|{
+        f64::total_cmp(&psf1.0[1], &psf2.0[1])
+    });
+    let min_y = psfs[0].0[1];
+    let max_y = psfs[psfs.len()-1].0[1];
+
+    let y_num = psfs.iter().filter(|psf| {
+        (psf.0[1] - min_y).abs() < TOL
+    }).collect::<Vec<&([f64;2],Vec<usize>,Vec<f64>)>>().len();
+
+    let y_grid = Grid::new(min_y,max_y,y_num-1);
+
+    verbosity.differ(&format!("Auto Detection of x grid: {:?} \n Auto Detection of y grid: {:?}",x_grid,y_grid),"");
+
+    let positions = psfs.iter().map(|psf|psf.0).collect::<Vec<[f64;2]>>();
+
+    //attempt to fit positions to grid
+    let indices = fit_2d_grid(x_grid,y_grid,positions,TOL);
+    //little hashy
+    let mut indexed_pfs = HashMap::new();
+    indices.iter().zip(psfs).for_each(|(index,psf)|{
+        indexed_pfs.insert(*index, (psf.1,psf.2));
+    });
+    indexed_pfs
 
 }
+
+

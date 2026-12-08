@@ -5,6 +5,9 @@ mod engine;
 mod uvex;
 
 fn main() {
-    psf_directory_loader("/Users/mayabasu/Desktop/uvex/FUV_PSF",Verbosity::AbsolutelyEverything);
+    let psfs = psf_directory_loader("/Users/mayabasu/Desktop/uvex/NUV_PSF",Verbosity::AbsolutelyEverything);
+    println!("ooooooh hashy");
+    //println!("{:?} ",psfs.get(&[0,0]));
+
     init_config()
 }
