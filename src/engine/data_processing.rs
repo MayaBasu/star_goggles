@@ -82,7 +82,7 @@ impl Grid {
 //Base function: linear 1d interpolation between linearly spaced Grid points.
 pub fn interpolation_coefficients_1d(
     grid:&Grid,
-    point:f64) -> (usize,usize,f64) {
+    point:&f64) -> (usize,usize,f64) {
     /*
     For an evenly spaced Grid and an arbitrary point, find the
     data needed to preform an interpolation from data on the Grid to the given point.
@@ -95,14 +95,14 @@ pub fn interpolation_coefficients_1d(
     //present in the original Grid, we preform a constant extension
     //by returning (0,0,1), the interpolated data becomes
     //data[0]*(1-1) + data[0]*(1) = data[0]
-    if point <= grid.start {
+    if point <= &grid.start {
         return (0, 0, 1.)
     }
     //if the point is greater than the maximum value in the original Grid
     //we likewise extend it. By returning (num,num,1)
     //the interpolated data becomes
     //data[num]*(1-1) + data[num]*1 = data[num]
-    if point >= grid.stop {
+    if point >= &grid.stop {
         (grid.steps, grid.steps, 1.)
     }
     //for points which lie between the Grid stop and start
@@ -138,7 +138,7 @@ pub fn resample_1d_data(
         let step = step as f64;
         //Find the point that we want to resample the data to
         let point = new_grid.start + step*new_grid.step_size;
-        let (lower,upper,fractional) = interpolation_coefficients_1d(old_grid, point);
+        let (lower,upper,fractional) = interpolation_coefficients_1d(old_grid, &point);
 
         return data[lower]*(1.0-fractional) +
             data[upper]*(fractional)
@@ -172,7 +172,7 @@ to get coefficients for a 2-dimensional Grid.
 pub fn find_interpolation_coefficients_2d(
         x_grid:&Grid,
         y_grid:&Grid,
-        point:[f64;2]) -> (usize,usize,usize,usize,f64,f64){
+        point:&[f64;2]) -> (usize,usize,usize,usize,f64,f64){
 
     let [x_location,y_location] = point;
     let (x_lower,x_upper,x_fractional) = interpolation_coefficients_1d(x_grid, x_location);
@@ -199,8 +199,8 @@ pub fn find_interpolation_coefficients_2d(
 }
 
 pub fn fit_2d_grid(
-    x_grid:Grid,
-    y_grid:Grid,
+    x_grid:&Grid,
+    y_grid:&Grid,
     positions:Vec<[f64;2]>,
     tol:f64,
 )->Vec<[usize;2]>{
@@ -263,7 +263,7 @@ pub fn resample_2d_data(
             y_frac) = find_interpolation_coefficients_2d(
             old_x_grid,
             old_y_grid,
-            [x_location,y_location]);
+            &[x_location,y_location]);
 
         let data_1 = data[corner_1];
         let data_2 = data[corner_2];
@@ -276,6 +276,27 @@ pub fn resample_2d_data(
             + data_3*( x_frac)*(1.-y_frac)
             + data_4*(x_frac)*(y_frac)
 
+    }).collect()
+}
+
+
+
+
+
+pub fn interpolate_2d_grid_of_2d_data(data:&Vec<Vec<f64>>, x_grid:&Grid,y_grid:&Grid, points:&Vec<[f64;2]>)->Vec<Vec<f64>>{
+    points.iter().map(|point|{
+        let (p1,p2,p3,p4,x,y) = find_interpolation_coefficients_2d(&x_grid,&y_grid,point);
+        //TODO: can probably make this faster
+        data[p1].iter().zip(
+            data[p2].iter().zip(
+                data[p3].iter().zip(
+                    data[p4].clone())))
+            .map(|(p1,(p2,(p3,p4)))|{
+                p1*(1.- x)*(1.-y)
+                    + p2*(1.- x)*(y)
+                    + p3*(x)*(1.-y)
+                    + p4*(x)*(y)
+            }).collect::<Vec<f64>>()
     }).collect()
 }
 
@@ -301,15 +322,70 @@ pub fn bin_up_1d(
     }).collect::<Vec<i32>>()
 }
 
-pub fn bin_up_2d(
-    x_grid:Grid,
-    x_super_grid_step:f64,
+pub fn bin_up(
+    num:usize,
+    scale:f64,
+    offset:f64,
+)->Vec<i32>{
+    assert!(scale > 1.,"Scale must be greater than 1");
+    let half_width = (num-1)as f64/2.;
+    let delta = half_width-offset*scale;
+    (0..num).map(|i|{
+        let relative_distance = i as f64-delta;
+        (((relative_distance).abs()/scale + 1./2.).floor()*relative_distance.signum()) as i32
+    }).collect::<Vec<i32>>()
+}
+
+pub fn bin_up_square(
+    num:usize,
+    scale:f64,
     x_offset:f64,
-    y_grid:Grid,
-    y_super_grid_step:f64,
     y_offset:f64,
 ){
-    
+    let mut result_size = (num as f64/scale).ceil() as usize;
+    if result_size%2 ==1{
+        result_size += 1;
+    }
+    //result size is an odd sized matrix
+
+
+
+    let x_bins = bin_up(num,scale,x_offset);
+    let y_bins = bin_up(num,scale,y_offset);
+    let x_max = x_bins.iter().max_by(|a,b|a.abs().cmp(&b.abs()));
+    let y_max = x_bins.iter().max_by(|a,b|a.abs().cmp(&b.abs()));
+
+
+}
+
+pub fn bin_up_to_square_patch(
+    data:Vec<Vec<f64>>,
+    x_offset:f64,
+    y_offset:f64,
+    scale:f64,
+    output_size:usize) -> Vec<Vec<f64>>{
+    assert_eq!(output_size%2,1, "output size should be odd");
+    let super_pixel_offset = (output_size as f64/2.0).floor() as i32;
+
+    let x_num = data[0].len();
+    let y_num = data.len();
+    let x_bins = bin_up(x_num,scale,x_offset);
+    let y_bins = bin_up(y_num,scale,y_offset);
+    let mut binned = (0..output_size).map(|_|{
+        (0..output_size).map(|_|{
+            0.0
+        }).collect::<Vec<f64>>()
+    }).collect::<Vec<Vec<f64>>>();
+    (0..y_num).for_each(|y|{
+        (0..x_num).for_each(|x|{
+            let x_bin = (x_bins[x] + super_pixel_offset) as usize;
+            let y_bin = (y_bins[y] + super_pixel_offset) as usize;
+            binned[y_bin][x_bin] += data[y][x];
+        });
+    });
+    binned
+
+
 }
 
 

@@ -354,7 +354,7 @@ pub fn psf_directory_loader(path:&str,verbosity: Verbosity) -> HashMap<[usize;2]
     let positions = psfs.iter().map(|psf|psf.0).collect::<Vec<[f64;2]>>();
 
     //attempt to fit positions to grid
-    let indices = fit_2d_grid(x_grid,y_grid,positions,TOL);
+    let indices = fit_2d_grid(&x_grid,&y_grid,positions,TOL);
     //little hashy
     let mut indexed_pfs = HashMap::new();
     indices.iter().zip(psfs).for_each(|(index,psf)|{
@@ -365,3 +365,5 @@ pub fn psf_directory_loader(path:&str,verbosity: Verbosity) -> HashMap<[usize;2]
 }
 
 
+pub fn star_loader(path:&str){
+}
