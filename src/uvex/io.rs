@@ -3,7 +3,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use log::warn;
 use uvex_fitrs::{Fits, FitsData, FitsDataArray, HeaderValue};
-use crate::engine::data_processing::{fit_2d_grid, Grid};
+use crate::engine::data_processing::{bin_up_to_square_patch, fit_2d_grid, Grid};
 use crate::engine::engine_config::{Data, WAVE_TOL};
 use crate::uvex::uvex_config::{DETECTOR_PIXELS, TOL};
 /*
@@ -259,8 +259,8 @@ pub fn detector_layout_loader(path:&str) {
 
 }
 
-
-pub fn psf_directory_loader(path:&str,verbosity: Verbosity) -> HashMap<[usize;2],(Vec<usize>,Vec<f64>)> {
+/*
+pub fn psf_directory_loader(path:&str,verbosity: Verbosity) -> PsfGrid {
     /*
     Keys to FITS header values which indicate position of psf on sky
      */
@@ -308,7 +308,25 @@ pub fn psf_directory_loader(path:&str,verbosity: Verbosity) -> HashMap<[usize;2]
             HeaderValue::RealFloatingNumber(i) => {*i}
             _ => {panic!("failed to parse y position header value {:?}", path)}
         };
-        psfs.push(([x_pos,y_pos],shape,data))
+
+
+
+        let x_pos_det = match primary_hdu.value("XPOS").expect("failed to get x position key") {
+            HeaderValue::CharacterString(string) => {
+                string.parse().expect(&format!("failed to parse x position for psf: {:?}",path))}
+            HeaderValue::RealFloatingNumber(i) => {*i}
+            _ => {panic!("failed to parse x position header value {:?}", path)}
+        };
+
+        let y_pos_det = match primary_hdu.value("YPOS").expect("failed to get y position key") {
+            HeaderValue::CharacterString(string) => {
+                string.parse().expect(&format!("failed to parse y position for psf: {:?}",path))}
+            HeaderValue::RealFloatingNumber(i) => {*i}
+            _ => {panic!("failed to parse y position header value {:?}", path)}
+        };
+
+
+        psfs.push(([x_pos,y_pos],shape,(data,[x_pos,y_pos])))
     }
     
     println!("Loaded {:?} PSF files from {:?} in {:?} ms", psfs.len(),path,now.elapsed().as_millis());
@@ -328,7 +346,7 @@ pub fn psf_directory_loader(path:&str,verbosity: Verbosity) -> HashMap<[usize;2]
 
     let x_num = psfs.iter().filter(|psf| {
         (psf.0[0] - min_x).abs() < TOL
-    }).collect::<Vec<&([f64;2],Vec<usize>,Vec<f64>)>>().len();
+    }).collect::<Vec<&([f64;2],Vec<usize>,(Vec<f64>,[f64;2]))>>().len();
 
     let x_grid = Grid::new(min_x,max_x,x_num-1);
 
@@ -345,7 +363,7 @@ pub fn psf_directory_loader(path:&str,verbosity: Verbosity) -> HashMap<[usize;2]
 
     let y_num = psfs.iter().filter(|psf| {
         (psf.0[1] - min_y).abs() < TOL
-    }).collect::<Vec<&([f64;2],Vec<usize>,Vec<f64>)>>().len();
+    }).collect::<Vec<&([f64;2],Vec<usize>,(Vec<f64>,[f64;2]))>>().len();
 
     let y_grid = Grid::new(min_y,max_y,y_num-1);
 
@@ -358,11 +376,182 @@ pub fn psf_directory_loader(path:&str,verbosity: Verbosity) -> HashMap<[usize;2]
     //little hashy
     let mut indexed_pfs = HashMap::new();
     indices.iter().zip(psfs).for_each(|(index,psf)|{
-        indexed_pfs.insert(*index, (psf.1,psf.2));
+        let data = psf.2.0.chunks_exact(psf.1[0]).map(|c|c.to_vec()).collect::<Vec<Vec<f64>>>();
+        indexed_pfs.insert(*index, (data,psf.2.1));
     });
-    indexed_pfs
+    PsfGrid{
+        grid_x:x_grid,
+        grid_y:y_grid,
+        data:indexed_pfs}
 
 }
+
+ */
+
+
+
+pub fn psf_directory_loader2(path:&str,oversampling:usize,verbosity: Verbosity) -> PsfGrid {
+    /*
+    Keys to FITS header values which indicate position of psf on sky
+     */
+    let now = std::time::Instant::now();
+    let x_key = "XFLD";
+    let y_key = "YFLD";
+
+    verbosity.both(&format!("Loading PSF files from {:?}", path));
+    let paths = std::fs::read_dir(path).expect(&format!("Failed to read psf directory path at {:?}",path));
+    let mut psfs = Vec::new();
+
+    for path in paths {
+
+        let path = path.unwrap().path();
+        if !path.clone().into_os_string().into_string().unwrap().contains("fits"){
+            verbosity.differ(&format!("Skipping file {:?} because lack of .fits extension", path),"");
+            continue
+        }
+
+        let fits = Fits::open(&path).expect(&format!("Failed to open FITS file: {:?}",&path));
+        let primary_hdu= fits.iter().next().expect("Couldn't find primary HDU");
+        let (mut data,shape) = match primary_hdu.read_data() {
+            FitsData::FloatingPoint32(FitsDataArray { shape, data }) =>
+                (data.iter().map(|x| *x as Data).collect::<Vec<Data>>(),shape),
+            FitsData::FloatingPoint64(FitsDataArray { shape, data }) =>
+                (data.iter().map(|x| *x as Data).collect::<Vec<Data>>(),shape),
+            _ => panic!("Could not unpack PSF data")
+        };
+
+        let normalization:f64 = data.iter().sum();
+        let data:Vec<f64> = data.iter().map(|x|x/normalization).collect();
+        assert_eq!(data.len(), shape[0]*shape[1],"FITS data and shape are incompatible");
+
+
+        let x_pos = match primary_hdu.value(&x_key).expect("failed to get x position key") {
+            HeaderValue::CharacterString(string) => {
+                string.parse().expect(&format!("failed to parse x position for psf: {:?}",path))}
+            HeaderValue::RealFloatingNumber(i) => {*i}
+            _ => {panic!("failed to parse x position header value {:?}", path)}
+        };
+
+        let y_pos = match primary_hdu.value(&y_key).expect("failed to get y position key") {
+            HeaderValue::CharacterString(string) => {
+                string.parse().expect(&format!("failed to parse y position for psf: {:?}",path))}
+            HeaderValue::RealFloatingNumber(i) => {*i}
+            _ => {panic!("failed to parse y position header value {:?}", path)}
+        };
+
+
+
+        let x_pos_det = match primary_hdu.value("XPOS").expect("failed to get x position key") {
+            HeaderValue::CharacterString(string) => {
+                string.parse().expect(&format!("failed to parse x position for psf: {:?}",path))}
+            HeaderValue::RealFloatingNumber(i) => {*i}
+            _ => {panic!("failed to parse x position header value {:?}", path)}
+        };
+
+        let y_pos_det = match primary_hdu.value("YPOS").expect("failed to get y position key") {
+            HeaderValue::CharacterString(string) => {
+                string.parse().expect(&format!("failed to parse y position for psf: {:?}",path))}
+            HeaderValue::RealFloatingNumber(i) => {*i}
+            _ => {panic!("failed to parse y position header value {:?}", path)}
+        };
+
+
+        psfs.push(([x_pos,y_pos],shape,(data,[x_pos,y_pos])))
+    }
+
+    println!("Loaded {:?} PSF files from {:?} in {:?} ms", psfs.len(),path,now.elapsed().as_millis());
+
+    /*
+    Try to figure out the grid that the psf files are on
+     */
+
+    //sort list of PSFs by x position
+    psfs.sort_by(|psf1,psf2|{
+        f64::total_cmp(&psf1.0[0], &psf2.0[0])
+    });
+    let min_x =psfs[0].0[0];
+    let max_x = psfs[psfs.len()-1].0[0];
+
+    //isolate the first row
+
+    let x_num = psfs.iter().filter(|psf| {
+        (psf.0[0] - min_x).abs() < TOL
+    }).collect::<Vec<&([f64;2],Vec<usize>,(Vec<f64>,[f64;2]))>>().len();
+
+    let x_grid = Grid::new(min_x,max_x,x_num-1);
+
+
+    //possibly more efficient with two "fold" calls, but
+    // this is not an area that needs optimization
+
+    //sort list of PSFs by y position
+    psfs.sort_by(|psf1,psf2|{
+        f64::total_cmp(&psf1.0[1], &psf2.0[1])
+    });
+    let min_y = psfs[0].0[1];
+    let max_y = psfs[psfs.len()-1].0[1];
+
+    let y_num = psfs.iter().filter(|psf| {
+        (psf.0[1] - min_y).abs() < TOL
+    }).collect::<Vec<&([f64;2],Vec<usize>,(Vec<f64>,[f64;2]))>>().len();
+
+    let y_grid = Grid::new(min_y,max_y,y_num-1);
+
+    verbosity.differ(&format!("Auto Detection of x grid: {:?} \n Auto Detection of y grid: {:?}",x_grid,y_grid),"");
+
+    let positions = psfs.iter().map(|psf|psf.0).collect::<Vec<[f64;2]>>();
+
+    //attempt to fit positions to grid
+    let indices = fit_2d_grid(&x_grid,&y_grid,positions,TOL);
+    //little hashy
+    let mut indexed_pfs = HashMap::new();
+    indices.iter().zip(psfs).for_each(|(index,psf)|{
+        let data = psf.2.0.chunks_exact(psf.1[0]).map(|c|c.to_vec()).collect::<Vec<Vec<f64>>>();
+
+        let mut hashy = HashMap::new();
+
+
+        assert!(oversampling%2 ==0, "unimplemented");
+        for i in (-(oversampling as i32/2)..oversampling as i32/2){
+            for j in (-(oversampling as i32/2)..oversampling as i32/2){
+                let mut guess = (data[0].len() as f64/oversampling as f64).ceil() as usize  +1 ;
+                if guess%2 == 0{
+                    guess +=1
+                }
+
+                let output = bin_up_to_square_patch(&data, i as f64/oversampling as f64, j as f64/oversampling as f64, oversampling as f64, guess);
+                hashy.insert([i,j],output);
+            }
+        }
+
+        indexed_pfs.insert(*index, hashy);
+    });
+    PsfGrid{
+        grid_x:x_grid,
+        grid_y:y_grid,
+        data:indexed_pfs}
+
+}
+
+pub struct PsfGrid{
+    pub grid_x: Grid,
+    pub grid_y: Grid,
+    pub data: HashMap<[usize;2],(HashMap<[i32;2],Vec<Vec<f64>>>)>
+}
+
+impl PsfGrid{
+    pub fn get(&self, x:usize,y:usize, i:i32, j:i32) -> &Vec<Vec<f64>>{
+        self.data.get(&[x,y]).unwrap()
+            .get(&[i,j]).unwrap()
+    }
+    pub fn interpolate(&self, x:f64,y:f64) ->Vec<>{
+
+    }
+}
+
+
+
+
 
 
 pub fn star_loader(path:&str){

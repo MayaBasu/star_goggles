@@ -12,6 +12,8 @@ PositionalDarkCurrent means one value for each pixel,
 DarkCurrent is a single value over the detector plane etc.
  */
 
+
+
 pub enum Effect {
     DarkCurrent(Data),
     ExposureTime(Data),

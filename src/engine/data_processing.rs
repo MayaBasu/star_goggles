@@ -172,7 +172,7 @@ to get coefficients for a 2-dimensional Grid.
 pub fn find_interpolation_coefficients_2d(
         x_grid:&Grid,
         y_grid:&Grid,
-        point:&[f64;2]) -> (usize,usize,usize,usize,f64,f64){
+        point:&[f64;2]) ->Vec<(usize,usize,f64)>{
 
     let [x_location,y_location] = point;
     let (x_lower,x_upper,x_fractional) = interpolation_coefficients_1d(x_grid, x_location);
@@ -183,6 +183,13 @@ pub fn find_interpolation_coefficients_2d(
 
 
     //we use the helper function to convert between x and y indices to
+    vec![(x_lower, y_lower, (1.0-x_fractional)*(1.0-y_fractional)),
+         (x_lower, y_upper, (1.0-x_fractional)*(y_fractional)),
+         (x_upper, y_lower, (x_fractional)*(1.0-y_fractional)),
+         (x_upper, y_upper, (x_fractional)*(y_fractional))]
+
+    /*
+
     //flattened 2d indices.
     let corner_1 = index_2d(x_lower, y_lower, x_grid.points);
     let corner_2 = index_2d(x_lower, y_upper, x_grid.points);
@@ -195,6 +202,8 @@ pub fn find_interpolation_coefficients_2d(
     corner_4,
     x_fractional,
     y_fractional)
+
+     */
 
 }
 
@@ -237,6 +246,7 @@ pub fn fit_2d_grid(
     indices
 
 }
+/*
 pub fn resample_2d_data(
     old_x_grid:&Grid,
     new_x_grid:&Grid,
@@ -279,10 +289,12 @@ pub fn resample_2d_data(
     }).collect()
 }
 
+ */
 
 
 
 
+/*
 pub fn interpolate_2d_grid_of_2d_data(data:&Vec<Vec<f64>>, x_grid:&Grid,y_grid:&Grid, points:&Vec<[f64;2]>)->Vec<Vec<f64>>{
     points.iter().map(|point|{
         let (p1,p2,p3,p4,x,y) = find_interpolation_coefficients_2d(&x_grid,&y_grid,point);
@@ -299,6 +311,10 @@ pub fn interpolate_2d_grid_of_2d_data(data:&Vec<Vec<f64>>, x_grid:&Grid,y_grid:&
             }).collect::<Vec<f64>>()
     }).collect()
 }
+
+ */
+
+
 
 pub fn bin_up_1d(
     grid:Grid,
@@ -359,18 +375,20 @@ pub fn bin_up_square(
 }
 
 pub fn bin_up_to_square_patch(
-    data:Vec<Vec<f64>>,
+    data:&Vec<Vec<f64>>,
     x_offset:f64,
     y_offset:f64,
     scale:f64,
     output_size:usize) -> Vec<Vec<f64>>{
     assert_eq!(output_size%2,1, "output size should be odd");
+
     let super_pixel_offset = (output_size as f64/2.0).floor() as i32;
 
     let x_num = data[0].len();
     let y_num = data.len();
     let x_bins = bin_up(x_num,scale,x_offset);
     let y_bins = bin_up(y_num,scale,y_offset);
+
     let mut binned = (0..output_size).map(|_|{
         (0..output_size).map(|_|{
             0.0
@@ -378,9 +396,11 @@ pub fn bin_up_to_square_patch(
     }).collect::<Vec<Vec<f64>>>();
     (0..y_num).for_each(|y|{
         (0..x_num).for_each(|x|{
-            let x_bin = (x_bins[x] + super_pixel_offset) as usize;
-            let y_bin = (y_bins[y] + super_pixel_offset) as usize;
-            binned[y_bin][x_bin] += data[y][x];
+            let x_bin = (x_bins[x] + super_pixel_offset) ;
+            let y_bin = (y_bins[y] + super_pixel_offset);
+           //println!("{x_bin}");
+
+            binned[y_bin as usize][x_bin as usize] += data[y][x];
         });
     });
     binned

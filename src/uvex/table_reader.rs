@@ -1,7 +1,7 @@
 
 use std::fs::File;
 use std::io::{BufRead, Cursor};
-use fitsrs::{Fits, ImageData, Pixels, HDU, hdu::header::Xtension, DataValue};
+use fitsrs::{Fits, ImageData, Pixels, HDU, hdu::header::Xtension, DataValue, TableRowData};
 use fitsrs::wcs::{ImgXY, LonLat};
 
 use std::io::{BufReader, Read};
@@ -49,24 +49,89 @@ pub fn catalog_reader(path:&str, verbosity: Verbosity){
                 };
                 println!("EXTNAME: {:?}", header_value);
 
+                /*
+                /*let data: Vec<_> = hdu_list
+                .get_data(&hdu)
+                .table_data()
+                // Select specific fields with the select_fields method
+                .select_fields(&[
+                    ColumnId::Name("mag"),
+                    ColumnId::Name("phot_bp_mean_mag"),
+                    ColumnId::Name("phot_rp_mean_mag"),
+                ])
+                .collect();
+            */
+            let num_rows = hdu.get_header()
+                .get_xtension()
+                .get_num_rows();
+            let rows: Vec<_> = hdu_list
+                .get_data(&hdu)
+                .row_iter()
+                .collect();
+
+            assert_eq!(num_rows, rows.len());
+                 */
+
                 match header_value.as_str(){
                     "SOURCES" => {
                         found_sources = true;
                         verbosity.differ("Found SOURCES binary table","");
-                        let ra:Vec<_> = hdu_list
+                        let mut data: Vec<_> = hdu_list
                             .get_data(&hdu)
                             .table_data()
                             .select_fields(&[
                                 ColumnId::Name("ra"),
                                 ColumnId::Name("dec"),
+                                ColumnId::Name("scale"),
                                 ColumnId::Name("ref"),
-
                             ]).collect();
+                        println!("{:?}", hdu_list.get_data(&hdu).table_data().cols_idx);
+                        let num_rows = hdu.get_header()
+                            .get_xtension()
+                            .get_num_rows();
+
+                        assert_eq!(num_rows, data.len()/4,
+                                   "HDU header claims {:?} rows, only got {:?} entries for 4 columns, {:?}/3 = {:?}",
+                        num_rows, data.len(), data.len(), data.len()/4);
+                        verbosity.both(&format!("Parsed {:?} rows", num_rows));
+
+
+                        //TODO: should I add in this checking? or trust the select fields function
+
+
+                        let mut ra = Vec::new();
+                        let mut dec = Vec::new();
+                        let mut scale = Vec::new();
+                        let mut references = Vec::new();
+
+                        for row in 0..num_rows{
+                            ra.push(get_data(&data[row*4]));
+                            dec.push(get_data(&data[row*4 + 1]));
+                            scale.push(get_data(&data[row*4 + 3]));
+                            references.push(get_data(&data[row*4 + 2]));
+                            //TODO: Oh man this is terrible, must fix this
+                            //can I match on column id as a name directly?
+
+
+                        }
 
 
 
 
-                        println!("{:?}", ra.len()/3);
+
+
+
+
+
+
+                        //println!("row: {:?}", ra[0]);
+                        //println!("references: {:?}", scale);
+
+
+
+
+
+
 
 
 
@@ -92,7 +157,17 @@ pub fn catalog_reader(path:&str, verbosity: Verbosity){
 
                     }
                     "SPECTRA" => {found_spectra = true;verbosity.differ("Found SPECTRA binary table","")}
-                    "WAVE" => {found_wave = true;verbosity.differ("Found WAVE binary table","")}
+                    "WAVE" => {
+                        /*
+                        println!("{:?}", hdu_list.get_data(&hdu).table_data().select_fields(&[
+                                ColumnId::Name("wave"),
+
+                            ]).collect::<Vec<DataValue>>());
+
+                         */
+
+
+                        found_wave = true;verbosity.differ("Found WAVE binary table","")}
                     _ => {panic!("Unexpected EXTNAME value, expected are SOURCES, SPECTRA, WAVE")}
                 }
 
@@ -127,4 +202,24 @@ pub fn catalog_reader(path:&str, verbosity: Verbosity){
     assert!(found_sources,"FITS did not contain extension with EXTNAME = SOURCES as expected");
     assert!(found_wave,"FITS did not contain extension with EXTNAME = WAVE as expected");
 
+}
+
+pub fn get_column(data:&DataValue)->usize{
+    match data{
+
+        DataValue::Double {value, column, idx} => { match column {
+            ColumnId::Index(i) => {*i}
+            ColumnId::Name(_) => {panic!()}
+        } }
+        _ => {panic!()}
+    }
+}
+
+pub fn get_data(data:&DataValue)->f64{
+    match data{
+        DataValue::Integer {value, column, idx} =>{*value as f64}
+
+        DataValue::Double {value, column, idx} => { *value}
+        _ => {panic!()}
+    }
 }
